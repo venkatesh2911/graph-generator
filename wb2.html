@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Graph Generator</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+        background: #f8f9fa;
+        margin: 0;
+        padding: 0;
+        color: #202124;
+    }
+    header {
+        background: white;
+        padding: 20px;
+        text-align: center;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+    header h1 {
+        margin: 0;
+        font-size: 26px;
+        font-weight: 500;
+    }
+    header p {
+        color: #5f6368;
+        margin: 5px 0 0;
+        font-size: 14px;
+    }
+    main {
+        padding: 20px;
+        max-width: 1000px;
+        margin: auto;
+    }
+    .month-box {
+        background: white;
+        padding: 15px;
+        border-radius: 12px;
+        margin: 12px 0;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        animation: fadeIn 0.3s ease-in-out;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    input {
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid #dadce0;
+        font-size: 14px;
+        transition: all 0.2s;
+    }
+    input:focus {
+        border-color: #4285f4;
+        box-shadow: 0 0 0 2px rgba(66,133,244,0.2);
+        outline: none;
+    }
+    .readonly {
+        background: #f1f3f4;
+        cursor: not-allowed;
+        width: 120px;
+        text-align: center;
+        font-weight: 500;
+    }
+    button {
+        padding: 10px 20px;
+        border-radius: 8px;
+        border: none;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.2s;
+    }
+    .submit-btn {
+        background: #4285f4;
+        color: white;
+        margin-top: 15px;
+    }
+    .submit-btn:hover {
+        background: #3367d6;
+    }
+    .graph-buttons button {
+        background: #34a853;
+        color: white;
+        margin: 5px;
+    }
+    .graph-buttons button:hover {
+        background: #2c8e46;
+    }
+    .download-buttons button {
+        background: #fbbc04;
+        color: white;
+        margin: 5px;
+    }
+    .download-buttons button:hover {
+        background: #e2a600;
+    }
+    .result {
+        margin-top: 15px;
+        font-weight: 500;
+        font-size: 16px;
+        color: #202124;
+        background: white;
+        padding: 12px;
+        border-radius: 10px;
+        display: inline-block;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    canvas {
+        background: white;
+        padding: 10px;
+        border-radius: 12px;
+        margin-top: 20px;
+        box-shadow: 0px 2px 10px rgba(0,0,0,0.05);
+    }
+    @media (max-width: 600px) {
+        .month-box {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        input, .readonly {
+            width: 100%;
+        }
+    }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<header>
+    <h1>📊 Graph Generator</h1>
+    <p>Visualize your profits & losses with ease</p>
+</header>
+
+<main>
+    <h2>Step 1: Enter Monthly Data</h2>
+    <div id="months-container"></div>
+    <button class="submit-btn" onclick="submitData()">Submit Data</button>
+
+    <div id="graph-options" style="display:none;">
+        <h2>Step 2: Choose Graph Type</h2>
+        <div class="graph-buttons">
+            <button onclick="generateGraph('bar')">Bar Graph</button>
+            <button onclick="generateGraph('line')">Line Graph</button>
+            <button onclick="generateGraph('pie')">Pie Chart</button>
+            <button onclick="generateGraph('doughnut')">Doughnut Chart</button>
+        </div>
+    </div>
+
+    <div class="download-buttons" id="download-options" style="display:none;">
+        <button onclick="downloadGraph()">Download Graph (PNG)</button>
+        <button onclick="downloadCSV()">Download Data (CSV)</button>
+    </div>
+
+    <div class="result" id="profit-loss"></div>
+    <canvas id="myChart" width="400" height="200"></canvas>
+</main>
+
+<script>
+    const monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ];
+    let labels = [];
+    let values = [];
+    let investments = [];
+    let totals = [];
+    let chartInstance = null;
+
+    function loadMonths() {
+        const container = document.getElementById("months-container");
+        monthNames.forEach(month => {
+            const box = document.createElement("div");
+            box.classList.add("month-box");
+            box.innerHTML = `
+                <input type="text" value="${month}" readonly class="readonly">
+                <input type="number" placeholder="Investment">
+                <input type="number" placeholder="Total Amount">
+            `;
+            container.appendChild(box);
+        });
+    }
+
+    function submitData() {
+        labels = [];
+        values = [];
+        investments = [];
+        totals = [];
+        const boxes = document.querySelectorAll(".month-box");
+        boxes.forEach(box => {
+            const inputs = box.querySelectorAll("input");
+            const month = inputs[0].value;
+            const investment = parseFloat(inputs[1].value);
+            const total = parseFloat(inputs[2].value);
+            if (!isNaN(investment) && !isNaN(total)) {
+                labels.push(month);
+                investments.push(investment);
+                totals.push(total);
+                values.push(total - investment);
+            }
+        });
+        if (labels.length === 0) {
+            alert("Please enter at least one month of valid data.");
+            return;
+        }
+        document.getElementById("graph-options").style.display = "block";
+        document.getElementById("download-options").style.display = "block";
+        calculateProfitLoss();
+    }
+
+    function calculateProfitLoss() {
+        let totalAbs = values.reduce((acc, val) => acc + Math.abs(val), 0);
+        let profit = values.filter(v => v > 0).reduce((acc, val) => acc + val, 0);
+        let loss = Math.abs(values.filter(v => v < 0).reduce((acc, val) => acc + val, 0));
+        let profitPercent = ((profit / totalAbs) * 100).toFixed(2);
+        let lossPercent = ((loss / totalAbs) * 100).toFixed(2);
+        document.getElementById("profit-loss").innerHTML =
+            `💹 Profit: ${profitPercent}% | 📉 Loss: ${lossPercent}%`;
+    }
+
+    function generateGraph(type) {
+        const ctx = document.getElementById("myChart").getContext("2d");
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+            type: type,
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Profit/Loss',
+                    data: values,
+                    backgroundColor: type === 'pie' || type === 'doughnut'
+                        ? ['#4CAF50', '#2196F3', '#FF9800', '#E91E63', '#9C27B0', '#00BCD4', '#8BC34A', '#FFC107', '#FF5722', '#795548', '#607D8B', '#9E9E9E']
+                        : values.map(v => v >= 0 ? '#34a853' : '#ea4335'),
+                    borderColor: '#333',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: { legend: { display: type === 'pie' || type === 'doughnut' } },
+                scales: type === 'pie' || type === 'doughnut' ? {} : {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    }
+
+    function downloadGraph() {
+        const link = document.createElement('a');
+        link.download = 'graph.png';
+        link.href = document.getElementById('myChart').toDataURL();
+        link.click();
+    }
+
+    function downloadCSV() {
+        let csvContent = "data:text/csv;charset=utf-8,Month,Investment,Total,Profit/Loss\n";
+        labels.forEach((month, i) => {
+            csvContent += `${month},${investments[i]},${totals[i]},${values[i]}\n`;
+        });
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "data.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+    loadMonths();
+</script>
+
+</body>
+</html>
